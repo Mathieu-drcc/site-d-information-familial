@@ -1,0 +1,9 @@
+[build]
+  command = "node construire.mjs"
+  publish = "dist/public"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+[functions]
+  node_bundler = "esbuild"

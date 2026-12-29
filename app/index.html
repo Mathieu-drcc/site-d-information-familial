@@ -268,23 +268,23 @@ let toastT;function toast(t,undo){const b=$('toast').lastElementChild;$('toast')
 function got(d){S=d;loaded=true;if(mem(me)?.gone)me=null;if(filt&&!live().some(m=>m.id===filt))filt=null;draw();if(!mem(me)&&!skipWho&&!document.querySelector('dialog[open]'))openWho()}
 const clock=()=>new Date().toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
 function webStore(){let last='',on=false;
-const pull=async()=>{if(on)return;on=true;const c=new AbortController,t=setTimeout(()=>c.abort(),12000);try{const r=await fetch('api?since='+rev,{signal:c.signal,cache:'no-store'});if(!r.ok)throw 0;const j=await r.json();last=clock();say('');if(!j.same&&!busy){rev=j.rev;ls('copy',JSON.stringify({events:j.events,members:j.members,news:j.news}));got(j)}else if(!loaded)got(S)}catch{say(loaded?`Pas de connexion. Tu vois le calendrier tel qu’il était${last?' à '+last:' la dernière fois'}.`:'Pas de connexion. Nouvel essai dans quelques secondes.')}finally{clearTimeout(t);on=false}};
+const pull=async()=>{if(on)return;on=true;const c=new AbortController,t=setTimeout(()=>c.abort(),12000);try{const r=await fetch('api?since='+encodeURIComponent(rev),{signal:c.signal,cache:'no-store'});if(!r.ok)throw 0;const j=await r.json();last=clock();say('');if(!j.same&&!busy){rev=j.rev;ls('copy',JSON.stringify({events:j.events,members:j.members,news:j.news}));got(j)}else if(!loaded)got(S)}catch{say(loaded?`Pas de connexion. Tu vois le calendrier tel qu’il était${last?' à '+last:' la dernière fois'}.`:'Pas de connexion. Nouvel essai dans quelques secondes.')}finally{clearTimeout(t);on=false}};
 try{const c=JSON.parse(ls('copy'));if(c?.events){S=c;loaded=true;draw()}}catch{}
-pull();setInterval(()=>document.hidden||pull(),8000);
+pull();setInterval(()=>document.hidden||pull(),15000);
 document.addEventListener('visibilitychange',()=>document.hidden||pull());addEventListener('online',pull);
 return{async send(ops){let r;try{r=await fetch('api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ops})})}catch{throw{msg:'Pas de connexion : rien n’est enregistré. Réessaie dans un instant.'}}
 const j=await r.json().catch(()=>({}));if(r.status===409){busy=false;await pull();throw{msg:j.gone?'Quelqu’un vient de le supprimer. Ferme cette fenêtre pour voir le calendrier à jour.':'Quelqu’un vient de le modifier. Ferme cette fenêtre et rouvre-le pour voir sa version.'}}
-if(!r.ok)throw{msg:r.status===507?'Le calendrier est plein. Supprime d’anciens événements.':'L’enregistrement n’a pas marché. Réessaie.'};apply(ops,j.rev);pull();return j.rev}}}
-function apply(ops,r){for(const o of ops){S[o.kind]=S[o.kind].filter(x=>x.id!==o.id);if(o.data)S[o.kind].push({...o.data,id:o.id,rev:r})}}
+if(!r.ok)throw{msg:r.status===507?'Le calendrier est plein. Supprime d’anciens événements.':'L’enregistrement n’a pas marché. Réessaie.'};apply(ops,j.revs);pull();return j.revs[0]}}}
+function apply(ops,revs){ops.forEach((o,i)=>{S[o.kind]=S[o.kind].filter(x=>x.id!==o.id);if(o.data)S[o.kind].push({...o.data,id:o.id,rev:revs?.[i]})})}
 function docStore(db){const have={},put={events:[],members:[],news:[]},t=setTimeout(()=>say('Le calendrier met du temps à répondre.'),10000);
 const fail=()=>{clearTimeout(t);say('L’aperçu n’arrive pas à lire le calendrier. Recharge la page.')};
 for(const[k,q]of[['events',db.collection('events')],['members',db.collection('members')],['news',db.collection('news').orderBy('at','desc').limit(100)]])q.onSnapshot(s=>{put[k]=s.docs.map(d=>({...d.data(),id:d.id}));have[k]=have[k]||!s.metadata.fromCache;if(have.events&&have.members&&have.news){clearTimeout(t);say('');got({...put})}},fail);
-return{async send(ops){try{for(const o of ops){const d=db.doc(o.kind+'/'+o.id);o.data?await d.set(o.data):await d.delete()}for(const n of put.news.slice(80))db.doc('news/'+n.id).delete().catch(()=>{})}catch{throw{msg:'L’enregistrement n’a pas marché. Réessaie.'}}apply(ops,0);return 0}}}
-const memStore=()=>{say('Essai sans enregistrement : ce que tu notes ici disparaîtra.');got(S);return{async send(ops){apply(ops,0);return 0}}};
+return{async send(ops){try{for(const o of ops){const d=db.doc(o.kind+'/'+o.id);o.data?await d.set(o.data):await d.delete()}for(const n of put.news.slice(80))db.doc('news/'+n.id).delete().catch(()=>{})}catch{throw{msg:'L’enregistrement n’a pas marché. Réessaie.'}}apply(ops);return 0}}}
+const memStore=()=>{say('Essai sans enregistrement : ce que tu notes ici disparaîtra.');got(S);return{async send(ops){apply(ops);return 0}}};
 async function send(ops){if(!store)throw{msg:'Le calendrier charge encore. Réessaie dans un instant.'};busy=true;try{return await store.send(ops)}finally{busy=false;draw()}}
 const base=x=>SERVER?{base:x?.rev??0}:{};
 const strip=({id,rev,...d})=>d;
-const news=(act,e,date)=>({kind:'news',id:uid(),data:{at:Date.now(),by:me||null,act,title:e.title,date:date||e.date,t1:e.t1||null,rep:e.rep||null}});
+const news=(act,e,date)=>({kind:'news',id:Date.now().toString(36)+uid().slice(0,8),data:{at:Date.now(),by:me||null,act,title:e.title,date:date||e.date,t1:e.t1||null,rep:e.rep||null}});
 
 /* fiche événement */
 $('types').innerHTML=Object.entries(TYPES).map(([k,[n,p]])=>`<label class="chip"><input type="radio" name="type" id="ty-${k}" value="${k}">${icon(p)}${n}</label>`).join('');
