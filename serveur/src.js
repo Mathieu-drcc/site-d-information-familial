@@ -36,12 +36,13 @@ function newKey() {
 }
 
 async function state(db, since) {
+  // Rien de neuf : on s'arrête là, sans relire tout le calendrier (les lectures gratuites sont limitées par jour).
+  if (since && Number(await meta(db, "rev")) === since) return { rev: since, same: true };
   const [r, rows] = await db.batch([
     db.prepare("SELECT v FROM meta WHERE k = 'rev'"),
-    db.prepare("SELECT kind, id, data, rev FROM items WHERE data IS NOT NULL AND (SELECT CAST(v AS INTEGER) FROM meta WHERE k = 'rev') <> ?").bind(since),
+    db.prepare("SELECT kind, id, data, rev FROM items WHERE data IS NOT NULL"),
   ]);
   const rev = Number(r.results[0].v);
-  if (rev === since) return { rev, same: true };
   const out = { rev, events: [], members: [], news: [] };
   for (const x of rows.results) out[x.kind].push({ ...JSON.parse(x.data), id: x.id, rev: x.rev });
   return out;
